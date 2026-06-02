@@ -1,0 +1,12 @@
+# Copy values into local.properties (gitignored).
+# sdk.dir is required for Gradle; use your Android SDK path.
+sdk.dir=/Users/you/Library/Android/sdk
+
+# AGP 8.5+ needs JDK 17+ to run Gradle (not only your app bytecode).
+# Android Studio: Settings → Build, Execution, Deployment → Build Tools → Gradle →
+# Gradle JDK → pick "jbr-17" / "Embedded JDK" (17+) or JDK 21 — not JDK 11.
+
+# Physical phone + Docker backend on same WiFi as this machine:
+# Use your laptop/desktop LAN IP and the host port mapped in docker-compose (default 4000).
+# Emulator can omit this line (defaults to http://10.0.2.2:4000).
+teacher.api.base=http://192.168.1.6:4000

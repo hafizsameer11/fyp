@@ -1,0 +1,216 @@
+Final Year Project Proposal (Draft)
+Project Title
+Automated Student Attendance System Using Face Recognition and Assisted Portal Integration
+Session
+2024–2025
+Student Information
+Sr
+Name
+Roll No
+Email
+1
+Hafiz Sameer
+221981
+hmstech11@gmail.com
+
+Supervisor
+			Dr Awais sb
+1. Problem Statement
+Traditional attendance marking systems in universities are time-consuming, error-prone, and heavily dependent on manual effort. In large classrooms, manual roll-calling leads to wasted lecture time and inaccurate attendance records. Although biometric attendance systems exist, most universities do not provide official APIs for automated integration with their existing attendance portals. Therefore, there is a need for an intelligent attendance system that can automatically identify students using face recognition and assist teachers in marking attendance within the existing university portal without direct API access.
+
+2. Background Analysis
+Face recognition has become a widely adopted biometric technique due to its non-intrusive nature and high accuracy. Modern computer vision frameworks enable reliable detection and recognition of multiple faces from images and live video streams. However, integration challenges arise when institutional systems do not expose programmable interfaces. Previous solutions often require system replacement, which is not feasible in most universities. Hence, an auxiliary system that works alongside the existing infrastructure is required.
+
+3. Project Rationale / Motivation
+The motivation behind this project is to reduce the manual workload of teachers, improve attendance accuracy, and demonstrate the practical application of artificial intelligence in real-world academic environments. The project aims to provide a flexible and extendable solution that can operate without modifying the university’s current systems while remaining adaptable for future API-based integration.
+
+4. Developer and Target Users Aim and Objectives
+Developer Objectives
+To design a modular attendance system using face recognition
+
+
+To provide flexible technology choices for implementation
+
+
+To ensure future extensibility and integration readiness
+
+
+Target Users
+University teachers
+
+
+Academic administration (indirectly)
+
+
+Students (attendance tracking)
+
+
+System Objectives
+Automatically identify students from images or video
+
+
+Generate roll-number-based attendance records
+
+
+Assist teachers in marking attendance within the existing portal
+
+
+
+5. Scope and Limitation of the Project
+Scope
+Face recognition-based student identification
+
+
+Mobile application for image/video capture
+
+
+Backend processing and attendance session management
+
+
+Assisted attendance marking through browser automation
+
+
+Teacher review and confirmation before submission
+
+
+Limitations
+Accuracy depends on image quality and lighting
+
+
+System operates alongside existing portal rather than replacing it
+
+
+Requires teacher interaction for final submission
+
+
+
+6. Proposed Software Models
+Agile Model for iterative development
+
+
+Prototype Model for early validation of face recognition and integration workflow
+
+
+
+7. System Design (Conceptual Overview)
+The system follows a modular architecture consisting of:
+Mobile Application Layer
+
+
+Implemented using either Kotlin (Android) or React Native
+
+
+Responsible for camera access and user interaction
+
+
+Face Recognition Processing Layer
+
+
+Either on-device processing using Google ML Kit / TensorFlow Lite
+
+
+Or server-side processing by uploading images/videos to the backend
+
+
+Backend Layer
+
+
+Handles authentication, attendance sessions, and data coordination
+
+
+Attendance Integration Layer
+
+
+Either through WebView-based interaction
+
+
+Or through a browser extension-based automation process
+
+
+Each layer is independent and replaceable, allowing future upgrades without redesigning the entire system.
+
+8. Expected Outcomes / Anticipated Framework of Software
+Automated identification of students using facial features
+
+
+Generation of roll-number-based attendance lists
+
+
+Reduction in manual attendance time
+
+
+A flexible system capable of switching between multiple technologies
+
+
+A foundation for future API-based integration
+
+
+
+9. Project Timeline (Gantt Chart)
+Requirement Analysis: Weeks 1–2
+
+
+System Design & Architecture: Weeks 3–4
+
+
+Face Recognition Module: Weeks 5–8
+
+
+Backend Development: Weeks 9–11
+
+
+Attendance Integration Module: Weeks 12–14
+
+
+Testing & Refinement: Weeks 15–16
+
+
+Documentation & Final Submission: Weeks 17–18
+
+
+
+10. Tools / Resources / AI Resources
+Mobile App: Kotlin / React Native
+
+
+Face Recognition: Google ML Kit / TensorFlow Lite
+
+
+Backend: Node.js / Express
+
+
+Database: MongoDB / PostgreSQL
+
+
+Automation: WebView or Browser Extension
+
+
+AI Resources: Pre-trained face recognition models
+
+
+
+11. Risk Assessment and Mitigation Plan
+Risk
+Mitigation
+Recognition errors
+Teacher review before submission
+Technology changes
+Modular system design
+Performance issues
+Threshold tuning and preprocessing
+
+
+12. Similar Successful Projects (Optional)
+Smart Attendance Systems using Face Recognition
+
+
+AI-based Classroom Monitoring Systems
+
+
+Assisted Automation Systems for Legacy Platforms
+
+
+
+13. Supervisor’s Remarks
+
+

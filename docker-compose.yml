@@ -1,0 +1,118 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: fyp_attendance
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fyp_attendance"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  face-service:
+    build:
+      context: ./face-service
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app
+    environment:
+      INTERNAL_TOKEN: ${PYTHON_SERVICE_TOKEN:-}
+      DEEPFACE_MODEL: ArcFace
+      DETECTOR_BACKEND: retinaface
+      EMBEDDING_NORMALIZATION: ArcFace
+      BLUR_MIN: ${BLUR_MIN:-28}
+      BRIGHTNESS_MIN: ${BRIGHTNESS_MIN:-50}
+      BRIGHTNESS_MAX: ${BRIGHTNESS_MAX:-210}
+      MIN_FACE_RATIO: ${MIN_FACE_RATIO:-0.0015}
+      DETECTION_MIN_WIDTH: ${DETECTION_MIN_WIDTH:-1280}
+      DETECTION_UPSCALE_FACTOR: ${DETECTION_UPSCALE_FACTOR:-2.0}
+      DETECTION_SCALES: ${DETECTION_SCALES:-1.0,1.5,2.0}
+      DETECTION_DEDUPE_CONTAINMENT: ${DETECTION_DEDUPE_CONTAINMENT:-0.72}
+      MIN_FACE_PX: ${MIN_FACE_PX:-40}
+      LIVE_DETECTION_SCALES: ${LIVE_DETECTION_SCALES:-1.0,1.5}
+      LIVE_MIN_FACE_PX: ${LIVE_MIN_FACE_PX:-56}
+      CLASS_PHOTO_MIN_WIDTH: ${CLASS_PHOTO_MIN_WIDTH:-1600}
+      CLASS_PHOTO_DETECTION_SCALES: ${CLASS_PHOTO_DETECTION_SCALES:-1.0,1.25,1.5,2.0,2.5}
+      CLASS_PHOTO_DEDUPE_CONTAINMENT: ${CLASS_PHOTO_DEDUPE_CONTAINMENT:-0.55}
+      CLASS_PHOTO_MIN_FACE_PX: ${CLASS_PHOTO_MIN_FACE_PX:-28}
+      CLASS_PHOTO_MIN_FACE_RATIO: ${CLASS_PHOTO_MIN_FACE_RATIO:-0.006}
+    volumes:
+      - ./face-service:/app
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend
+    command: npm run dev
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/fyp_attendance
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-prod}
+      JWT_EXPIRES_IN: 7d
+      PYTHON_SERVICE_URL: http://face-service:8000
+      PYTHON_SERVICE_TOKEN: ${PYTHON_SERVICE_TOKEN:-}
+      MATCH_THRESHOLD: ${MATCH_THRESHOLD:-0.48}
+      MATCH_THRESHOLD_BASE: ${MATCH_THRESHOLD_BASE:-0.48}
+      LIVE_MATCH_THRESHOLD: ${LIVE_MATCH_THRESHOLD:-0.40}
+      LIVE_MATCH_MARGIN_MIN: ${LIVE_MATCH_MARGIN_MIN:-0.03}
+      LIVE_CROP_EMBED_MIN_GAP_MS: ${LIVE_CROP_EMBED_MIN_GAP_MS:-1400}
+      MATCH_MARGIN_MIN: ${MATCH_MARGIN_MIN:-0.08}
+      MATCH_LOW_QUALITY_BUMP: ${MATCH_LOW_QUALITY_BUMP:-0.03}
+      MATCH_MIN_QUALITY_SCORE: ${MATCH_MIN_QUALITY_SCORE:-0.60}
+      RECOGNIZE_MIN_FACE_RATIO: ${RECOGNIZE_MIN_FACE_RATIO:-0.004}
+      RECOGNIZE_DEDUPE_CONTAINMENT: ${RECOGNIZE_DEDUPE_CONTAINMENT:-0.72}
+      LIVE_MAX_FPS: ${LIVE_MAX_FPS:-2}
+      LIVE_QUEUE_MAX: ${LIVE_QUEUE_MAX:-4}
+      LIVE_FRAME_DIFF_MIN: ${LIVE_FRAME_DIFF_MIN:-6}
+      LIVE_RECOGNIZE_MAX_DIM: ${LIVE_RECOGNIZE_MAX_DIM:-1600}
+      CAPTURE_RECOGNIZE_MAX_DIM: ${CAPTURE_RECOGNIZE_MAX_DIM:-2400}
+      CAPTURE_MATCH_THRESHOLD: ${CAPTURE_MATCH_THRESHOLD:-0.36}
+      CAPTURE_MATCH_MARGIN_MIN: ${CAPTURE_MATCH_MARGIN_MIN:-0.02}
+      CAPTURE_MATCH_LOW_QUALITY_BUMP: ${CAPTURE_MATCH_LOW_QUALITY_BUMP:-0.02}
+      CAPTURE_MATCH_MIN_QUALITY_SCORE: ${CAPTURE_MATCH_MIN_QUALITY_SCORE:-0.45}
+      CAPTURE_MATCH_RETRY_THRESHOLD: ${CAPTURE_MATCH_RETRY_THRESHOLD:-0.30}
+      CAPTURE_MIN_FACE_RATIO: ${CAPTURE_MIN_FACE_RATIO:-0.002}
+      CAPTURE_DEDUPE_CONTAINMENT: ${CAPTURE_DEDUPE_CONTAINMENT:-0.55}
+      ENROLL_BLUR_HARD_REJECT: ${ENROLL_BLUR_HARD_REJECT:-10}
+      MAX_IMAGE_MB: 8
+      CORS_ORIGIN: http://${LAN_HOST:-localhost}:5173,http://localhost:5173
+      CHOKIDAR_USEPOLLING: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      face-service:
+        condition: service_healthy
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+      - ./backend/uploads:/app/uploads
+
+  teacher-portal:
+    build:
+      context: ./teacher-portal
+    environment:
+      VITE_API_URL: http://${LAN_HOST:-localhost}:4000
+      CHOKIDAR_USEPOLLING: "true"
+      WATCHPACK_POLLING: "true"
+    depends_on:
+      - backend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./teacher-portal:/app
+      - /app/node_modules
+
+volumes:
+  postgres_data:

@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "FYP Attendance",
+    "slug": "fyp-attendance",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "fypattendance",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "The app uses photos to register and verify attendance.",
+          "cameraPermission": "The app uses the camera to capture class attendance photos."
+        }
+      ],
+      "expo-asset"
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Capture attendance photos.",
+        "NSPhotoLibraryUsageDescription": "Pick enrollment or class photos."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF"
+      },
+      "permissions": [
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "READ_EXTERNAL_STORAGE"
+      ]
+    }
+  }
+}

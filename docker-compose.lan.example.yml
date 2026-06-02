@@ -1,0 +1,3 @@
+# Optional override: copy to docker-compose.override.yml and set LAN_HOST in .env
+# Phone browser test: http://LAN_HOST:4000/health
+# Portal from phone/laptop: http://LAN_HOST:5173
