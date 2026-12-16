@@ -72,6 +72,9 @@ async function initDb() {
       face_box JSONB,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_session_roll
+      ON attendance_records(session_id, roll_no);
   `;
 
   await pool.query(sql);

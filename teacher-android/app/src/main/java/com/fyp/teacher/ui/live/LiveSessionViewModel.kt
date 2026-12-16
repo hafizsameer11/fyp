@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fyp.teacher.BuildConfig
 import com.fyp.teacher.TeacherApp
 import com.fyp.teacher.camera.TrackedFaceFrame
 import com.fyp.teacher.camera.cropBitmap
@@ -86,6 +87,8 @@ class LiveSessionViewModel(
     private val escalation = EscalationEngine()
     private var socket: LiveAttendanceSocket? = null
     private val lastClientCropMs = HashMap<Int, Long>()
+    private val cropEmbedMinGapMs = BuildConfig.LIVE_CROP_EMBED_MIN_GAP_MS
+    private var unknownBurstCount = 0
     private var started = false
 
     private val _ui = MutableStateFlow(LiveUiState())
@@ -295,7 +298,7 @@ class LiveSessionViewModel(
                 val tid = face.trackingId ?: continue
                 if (tid < 0) continue
                 if (identity.isLocked(tid)) continue
-                if (nowMono - (lastClientCropMs[tid] ?: 0L) < 1800L) continue
+                if (nowMono - (lastClientCropMs[tid] ?: 0L) < cropEmbedMinGapMs) continue
                 val best = buffer.drainBest(tid) ?: continue
                 if (best.jpeg.size > PayloadLimits.MAX_CROP_JPEG_BYTES) continue
                 val b64 = Base64.encodeToString(best.jpeg, Base64.NO_WRAP)
@@ -337,6 +340,18 @@ class LiveSessionViewModel(
 
     private fun applyTrackUpdates(json: org.json.JSONObject) {
         val updates = json.optJSONArray("track_updates") ?: return
+        var unknownThisBatch = 0
+        for (i in 0 until updates.length()) {
+            val u = updates.optJSONObject(i) ?: continue
+            if (u.optString("status") == "unknown") unknownThisBatch++
+        }
+        if (unknownThisBatch > 0) {
+            unknownBurstCount += unknownThisBatch
+            escalation.onUnknownBurst(unknownBurstCount)
+            if (unknownBurstCount >= 16) unknownBurstCount = 0
+        } else {
+            unknownBurstCount = 0
+        }
         _ui.update { state ->
             val next = state.trackLabels.toMutableMap()
             for (i in 0 until updates.length()) {

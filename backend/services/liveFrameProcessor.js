@@ -88,12 +88,20 @@ class LiveFrameProcessor {
     const key = this.getTrackKey(sessionId, trackId);
     const now = Date.now();
     const last = this.trackWindows.get(`${key}:embed`) || 0;
-    if (now - last < this.cropEmbedMinGapMs) return { accepted: false, reason: 'crop_embed_rate_limited' };
+    if (now - last < this.cropEmbedMinGapMs) {
+      console.debug('[live] crop_embed_rate_limited', { sessionId, trackId, gapMs: this.cropEmbedMinGapMs });
+      return { accepted: false, reason: 'crop_embed_rate_limited' };
+    }
     this.trackWindows.set(`${key}:embed`, now);
 
-    if (state.queue.length >= this.trackedMaxQueue) state.queue.shift();
+    if (state.queue.length >= this.trackedMaxQueue) {
+      console.warn('[live] crop_embed queue overflow', { sessionId, trackId, depth: state.queue.length });
+      state.queue.shift();
+    }
     state.queue.push({ ...payload, kind: 'crop_embed', trackId, trustedCrop: true });
-    this.process(sessionId).catch(() => {});
+    this.process(sessionId).catch((err) => {
+      console.error('[live] process queue error', { sessionId, err: err?.message });
+    });
     return { accepted: true };
   }
 

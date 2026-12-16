@@ -210,7 +210,7 @@ async function captureSession(req, res) {
 
     const payload = await buildSessionPayload(sessionId, req.teacherId);
     if (!payload) return res.status(404).json({ error: 'Not found' });
-    return res.json({
+    const body = {
       ...payload,
       capture_stats: {
         faces_detected: (faces || []).length,
@@ -219,7 +219,22 @@ async function captureSession(req, res) {
         faces_unmatched: (unknown || []).length,
         unmatched_reasons: (unknown || []).map((u) => u.reason || 'unknown'),
       },
-    });
+    };
+    if (req.query.debug === '1') {
+      body.debug = {
+        matches: matches.map((m) => ({
+          roll_no: m.roll_no,
+          confidence: m.confidence,
+          face_box: m.face_box,
+        })),
+        unknown: (unknown || []).map((u) => ({
+          confidence: u.confidence,
+          reason: u.reason,
+          face_box: u.face_box,
+        })),
+      };
+    }
+    return res.json(body);
   } catch (e) {
     if (inTransaction) await client.query('ROLLBACK');
     return res.status(500).json({ error: e.message });

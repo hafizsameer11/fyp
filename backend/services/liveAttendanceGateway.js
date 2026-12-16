@@ -18,9 +18,39 @@ class LiveAttendanceGateway {
     this.clients = new Map();
     this.sessionRooms = new Map();
     this.liveState = new Map();
+    /** @type {Map<number, { roster: Array, names: Map, fetchedAt: number }>} */
+    this.rosterCache = new Map();
     this.processor = new LiveFrameProcessor({
       onProcess: async (job) => this.processFrame(job),
     });
+  }
+
+  invalidateRosterCache(teacherId) {
+    if (Number.isFinite(teacherId)) this.rosterCache.delete(teacherId);
+  }
+
+  async loadRoster(teacherId) {
+    const cached = this.rosterCache.get(teacherId);
+    if (cached) return cached;
+    const rosterRows = await pool.query(
+      `SELECT s.roll_no, s.name, se.vector::text AS vector_text
+       FROM students s
+       JOIN student_embeddings se ON se.student_id = s.id
+       WHERE s.teacher_id = $1`,
+      [teacherId],
+    );
+    const rosterMap = new Map();
+    const names = new Map();
+    for (const row of rosterRows.rows) {
+      const parsed = row.vector_text.slice(1, -1).split(',').map(Number);
+      if (!rosterMap.has(row.roll_no)) rosterMap.set(row.roll_no, []);
+      rosterMap.get(row.roll_no).push({ vector: parsed });
+      if (!names.has(row.roll_no)) names.set(row.roll_no, row.name || null);
+    }
+    const roster = Array.from(rosterMap.entries()).map(([roll_no, embeddings]) => ({ roll_no, embeddings }));
+    const entry = { roster, names, fetchedAt: Date.now() };
+    this.rosterCache.set(teacherId, entry);
+    return entry;
   }
 
   start() {
@@ -121,6 +151,7 @@ class LiveAttendanceGateway {
       [sessionId, client.teacherId, 'completed'],
     );
     this.liveState.delete(sessionId);
+    this.invalidateRosterCache(client.teacherId);
     this.broadcast(sessionId, { type: 'live_stopped', session_id: sessionId });
   }
 
@@ -291,10 +322,15 @@ class LiveAttendanceGateway {
     return this.liveState.get(sessionId);
   }
 
-  requiredHitsForMatch(match) {
+  requiredHitsForMatch(match, { trustedCrop = false } = {}) {
     const q = match?.quality;
-    const lowQuality = (typeof q?.score === 'number' && q.score < Number(process.env.MATCH_MIN_QUALITY_SCORE || 0.6))
-      || (Array.isArray(q?.reject_reasons) && q.reject_reasons.length > 0);
+    const minQuality = Number(process.env.MATCH_MIN_QUALITY_SCORE || 0.45);
+    const lowScore = typeof q?.score === 'number' && q.score < minQuality;
+    const rejectReasons = Array.isArray(q?.reject_reasons) ? q.reject_reasons : [];
+    const meaningfulRejects = trustedCrop
+      ? rejectReasons.filter((r) => r !== 'face_too_small')
+      : rejectReasons;
+    const lowQuality = lowScore || meaningfulRejects.length > 0;
     return lowQuality ? 5 : 2;
   }
 
@@ -313,22 +349,7 @@ class LiveAttendanceGateway {
       escalateFull,
       replyWs,
     } = job;
-    const rosterRows = await pool.query(
-      `SELECT s.roll_no, s.name, se.vector::text AS vector_text
-       FROM students s
-       JOIN student_embeddings se ON se.student_id = s.id
-       WHERE s.teacher_id = $1`,
-      [teacherId],
-    );
-    const rosterMap = new Map();
-    const names = new Map();
-    for (const row of rosterRows.rows) {
-      const parsed = row.vector_text.slice(1, -1).split(',').map(Number);
-      if (!rosterMap.has(row.roll_no)) rosterMap.set(row.roll_no, []);
-      rosterMap.get(row.roll_no).push({ vector: parsed });
-      if (!names.has(row.roll_no)) names.set(row.roll_no, row.name || null);
-    }
-    const roster = Array.from(rosterMap.entries()).map(([roll_no, embeddings]) => ({ roll_no, embeddings }));
+    const { roster, names } = await this.loadRoster(teacherId);
 
     const recOpts = { includeUnknown: true, includeDebug: false, liveMode: true };
     let matches = [];
@@ -384,7 +405,7 @@ class LiveAttendanceGateway {
     for (const m of matches) {
       const key = m.roll_no;
       const prev = live.perRoll.get(key) || { hits: 0, confirmed: false, bestConfidence: 0 };
-      const required = this.requiredHitsForMatch(m);
+      const required = this.requiredHitsForMatch(m, { trustedCrop });
       const hits = prev.hits + 1;
       const confirmedNow = prev.confirmed || hits >= required;
       const fb = boxForMatch(m);
@@ -435,13 +456,30 @@ class LiveAttendanceGateway {
       });
     }
 
-    await pool.query('DELETE FROM attendance_records WHERE session_id = $1', [sessionId]);
     for (const p of allConfirmed) {
       await pool.query(
         `INSERT INTO attendance_records (session_id, roll_no, confidence, face_box)
-         VALUES ($1, $2, $3, $4::jsonb)`,
+         VALUES ($1, $2, $3, $4::jsonb)
+         ON CONFLICT (session_id, roll_no)
+         DO UPDATE SET
+           confidence = GREATEST(attendance_records.confidence, EXCLUDED.confidence),
+           face_box = EXCLUDED.face_box`,
         [sessionId, p.roll_no, p.confidence, JSON.stringify(p.box || {})],
       );
+    }
+
+    if (process.env.LIVE_DEBUG_LOG === '1' || trackUpdates.length > 0) {
+      const topMatch = matches[0];
+      console.info('[live] processFrame', {
+        sessionId,
+        trackId: trackId ?? null,
+        pipeline: trustedCrop ? 'crop_embed' : escalateFull ? 'escalate_full' : 'standard',
+        rosterSize: roster.length,
+        matchRoll: topMatch?.roll_no ?? null,
+        matchConf: topMatch?.confidence ?? null,
+        confirmed: allConfirmed.length,
+        trackUpdates: trackUpdates.length,
+      });
     }
 
     const unknownFaces = Number.isFinite(trackId)
@@ -515,10 +553,16 @@ class LiveAttendanceGateway {
   }
 }
 
+let gatewayInstance = null;
+
 function setupLiveAttendanceGateway({ server }) {
-  const gateway = new LiveAttendanceGateway({ server });
-  gateway.start();
-  return gateway;
+  gatewayInstance = new LiveAttendanceGateway({ server });
+  gatewayInstance.start();
+  return gatewayInstance;
 }
 
-module.exports = { setupLiveAttendanceGateway };
+function invalidateRosterCache(teacherId) {
+  if (gatewayInstance) gatewayInstance.invalidateRosterCache(teacherId);
+}
+
+module.exports = { setupLiveAttendanceGateway, invalidateRosterCache };

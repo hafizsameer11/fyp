@@ -33,11 +33,13 @@ android {
             dimension = "env"
             val escaped = teacherApiBaseDev.replace("\\", "\\\\").replace("\"", "\\\"")
             buildConfigField("String", "API_BASE", "\"$escaped\"")
+            buildConfigField("long", "LIVE_CROP_EMBED_MIN_GAP_MS", "1200L")
             manifestPlaceholders["usesCleartext"] = "true"
         }
         create("prod") {
             dimension = "env"
             buildConfigField("String", "API_BASE", "\"https://your-api.example.com\"")
+            buildConfigField("long", "LIVE_CROP_EMBED_MIN_GAP_MS", "1200L")
             manifestPlaceholders["usesCleartext"] = "false"
         }
     }

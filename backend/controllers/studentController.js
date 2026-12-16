@@ -4,7 +4,8 @@ const sharp = require('sharp');
 const { pool } = require('../db/pool');
 const { studentDir } = require('../utils/paths');
 const { resizeToJpeg } = require('../utils/imageResize');
-const { extractFacesAndEmbeddings } = require('../services/pythonClient');
+const { extractFacesAndEmbeddings, extractTrustedCropEmbeddings } = require('../services/pythonClient');
+const { invalidateRosterCache } = require('../services/liveAttendanceGateway');
 
 function boxArea(box) {
   if (!box || typeof box.w !== 'number' || typeof box.h !== 'number') return 0;
@@ -38,7 +39,7 @@ function shouldAcceptBlurWarning(quality = {}) {
   return blur >= hardReject;
 }
 
-async function cropAroundFaceJpeg(buffer, faceBox) {
+async function cropAroundFaceJpeg(buffer, faceBox, padFraction = 0.22) {
   const image = sharp(buffer);
   const meta = await image.metadata();
   const width = Number(meta.width || 0);
@@ -52,7 +53,7 @@ async function cropAroundFaceJpeg(buffer, faceBox) {
 
   const cx = x + (w / 2);
   const cy = y + (h / 2);
-  const side = Math.max(w, h) * 2.2;
+  const side = Math.max(w, h) * (1 + padFraction * 2);
 
   let left = Math.round(cx - (side / 2));
   let top = Math.round(cy - (side / 2));
@@ -196,8 +197,34 @@ async function createStudent(req, res) {
          VALUES ($1, $2::vector, $3, $4, $5)`,
         [student.id, `[${finalFace.embedding.join(',')}]`, finalFace.embedding.length, modelName, storage_key],
       );
-      acceptedImages += 1;
       embeddingCount += 1;
+
+      // Second embedding via live-style trusted crop (aligns with Android crop_embed path).
+      try {
+        const liveStyleCrop = await cropAroundFaceJpeg(buffer, finalFace.face_box || {}, 0.18);
+        if (liveStyleCrop) {
+          const cropFaces = await extractTrustedCropEmbeddings(liveStyleCrop.toString('base64'));
+          const cropEmb = cropFaces[0]?.embedding;
+          if (Array.isArray(cropEmb) && cropEmb.length === expectedDim) {
+            await client.query(
+              `INSERT INTO student_embeddings (student_id, vector, dim, model, source_storage_key)
+               VALUES ($1, $2::vector, $3, $4, $5)`,
+              [
+                student.id,
+                `[${cropEmb.join(',')}]`,
+                cropEmb.length,
+                modelName,
+                `${storage_key}:live_crop`,
+              ],
+            );
+            embeddingCount += 1;
+          }
+        }
+      } catch {
+        // Non-fatal: primary RetinaFace embedding is already stored.
+      }
+
+      acceptedImages += 1;
       angleBuckets.add(finalFace.angle_bucket || best.angle_bucket || 'front');
       qualityFeedback.push({
         image_index: i,
@@ -229,6 +256,7 @@ async function createStudent(req, res) {
     }
 
     await client.query('COMMIT');
+    invalidateRosterCache(Number(req.teacherId));
 
     return res.status(201).json({
       _id: String(student.id),

@@ -15,7 +15,8 @@ private data class MutableTrackState(
  * Per ML Kit tracking id: lock identity after repeated confident [present] updates for one roll.
  */
 class IdentityStateMachine(
-    private val hitsToLock: Int = 2,
+    /** Align with server multi-hit confirm (2 good-quality, up to 5 low-quality). */
+    private val hitsToLock: Int = 5,
 ) {
     private val tracks = ConcurrentHashMap<Int, MutableTrackState>()
 

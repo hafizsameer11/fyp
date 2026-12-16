@@ -12,23 +12,28 @@ fun rgbaImageProxyToBitmap(image: ImageProxy): Bitmap {
     buffer.rewind()
     val pixelStride = plane.pixelStride
     val rowStride = plane.rowStride
-    val rowPadding = rowStride - pixelStride * image.width
-    val bmp = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
-    val pixels = IntArray(image.width * image.height)
-    var out = 0
-    var pos = buffer.position()
-    for (row in 0 until image.height) {
-        for (col in 0 until image.width) {
-            val r = buffer.get(pos).toInt() and 0xFF
-            val g = buffer.get(pos + 1).toInt() and 0xFF
-            val b = buffer.get(pos + 2).toInt() and 0xFF
-            val a = buffer.get(pos + 3).toInt() and 0xFF
+    val width = image.width
+    val height = image.height
+    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val pixels = IntArray(width)
+    val rowBytes = ByteArray(rowStride.coerceAtLeast(pixelStride * width))
+    for (row in 0 until height) {
+        val rowStart = row * rowStride
+        val rowLen = pixelStride * width
+        buffer.position(rowStart)
+        buffer.get(rowBytes, 0, rowLen)
+        var out = 0
+        var pos = 0
+        while (pos < rowLen) {
+            val r = rowBytes[pos].toInt() and 0xFF
+            val g = rowBytes[pos + 1].toInt() and 0xFF
+            val b = rowBytes[pos + 2].toInt() and 0xFF
+            val a = rowBytes[pos + 3].toInt() and 0xFF
             pixels[out++] = (a shl 24) or (r shl 16) or (g shl 8) or b
             pos += pixelStride
         }
-        pos += rowPadding
+        bmp.setPixels(pixels, 0, width, 0, row, 1)
     }
-    bmp.setPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
     return bmp
 }
 
